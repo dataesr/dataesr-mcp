@@ -121,7 +121,7 @@ Exact `term`, `terms`, `prefix`, and `wildcard` clauses on fields with a keyword
 
 Total hits are tracked exactly by default, subject to the 10-second Elasticsearch query timeout. Set `track_total_hits` explicitly to use an Elasticsearch count threshold or disable tracking. When Elasticsearch returns a total relation, `total_relation` is `"eq"` for an exact count or `"gte"` for a lower bound.
 
-Publications per year:
+Publications per year (histogram buckets are ordered by year):
 
 ```json
 {
@@ -129,7 +129,7 @@ Publications per year:
   "search_query": {
     "size": 0,
     "query": { "bool": { "filter": [{ "range": { "year": { "gte": 2015 } } }] } },
-    "aggs": { "per_year": { "terms": { "field": "year", "size": 10 } } }
+    "aggs": { "per_year": { "histogram": { "field": "year", "interval": 1 } } }
   }
 }
 ```
@@ -141,6 +141,8 @@ Publications per year:
   "aggregations": { "per_year": { "buckets": [{ "key": 2023, "doc_count": 17000 }] } }
 }
 ```
+
+`terms` aggregations return the most frequent buckets first by default. Sort their returned buckets yourself if needed; this does not add buckets omitted by their size limit.
 
 Titles matching a text query:
 

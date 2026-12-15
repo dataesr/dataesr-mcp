@@ -134,6 +134,23 @@ def test_index_search_returns_total_and_hits(connect, es):
     assert es.calls.last.request.headers["authorization"] == "es-key"
 
 
+def test_index_search_preserves_histogram_and_terms_bucket_order(connect, es):
+    histogram = [{"key": 2020.0, "doc_count": 1}, {"key": 2021.0, "doc_count": 5}]
+    terms = [{"key": 2021, "doc_count": 5}, {"key": 2020, "doc_count": 1}]
+    es.respond(json={"aggregations": {"per_year": {"buckets": histogram}, "top_years": {"buckets": terms}}})
+    aggs = {
+        "per_year": {"histogram": {"field": "year", "interval": 1}},
+        "top_years": {"terms": {"field": "year", "size": 2}},
+    }
+    result = connect("/scanr").call(
+        "scanr_index_search", {"index": "scanr_publications", "search_query": {"size": 0, "aggs": aggs}}
+    )
+    assert not result.is_error
+    assert sent_body(es)["aggs"] == aggs
+    assert result.data["aggregations"]["per_year"]["buckets"] == histogram
+    assert result.data["aggregations"]["top_years"]["buckets"] == terms
+
+
 def test_index_search_fixes_keyword_filter_and_reports_it(connect, upstream):
     schema_with_affiliation = SCHEMA_YAML.replace(
         "  year:\n", "  affiliations.id:\n    type: text\n    has_keyword: true\n  year:\n"

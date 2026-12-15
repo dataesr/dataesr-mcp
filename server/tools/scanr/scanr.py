@@ -20,6 +20,8 @@ Workflow:
 4. To check which values a categorical field holds, call scanr_field_values.
 5. Use scanr_index_search for all searches, filters, sorting, pagination and aggregations.
    For counts or distributions, use an aggregation in the aggs parameter.
+   Terms aggregations are ordered by count by default. For a per-year series use a
+   histogram on year with interval: 1, or sort the buckets yourself.
 
 Ask the user before proceeding when a request admits materially different meanings (for example,
 "regional projects" may mean located in a region, funded by a regional body, or involving participants
