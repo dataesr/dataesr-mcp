@@ -5,6 +5,7 @@ from mcp.server.fastmcp import FastMCP
 from helpers.elastic import es_search
 from tools.scanr import resolve, schema, search
 from tools.scanr.registry import INDEXES, ScanrIndex
+from server.helpers.elastic import ES_MAX_SIZE
 
 INSTRUCTIONS = """
 scanR is a French research information database. Pick the index matching the record type:
@@ -116,7 +117,7 @@ def register(mcp: FastMCP):
 
     @mcp.tool(
         name="scanr_index_search",
-        description="Execute a raw Elasticsearch request against one scanR index. Use only fields from scanr_get_schema. Hits are capped at 50 and _source defaults to primary fields.",
+        description=f"Execute a raw Elasticsearch request against one scanR index. Use only fields from scanr_get_schema. Hits are capped at {ES_MAX_SIZE} and _source defaults to primary fields.",
     )
     async def scanr_index_search(index: ScanrIndex, search_query: dict) -> dict:
         """Execute an Elasticsearch query against the selected scanR index."""
