@@ -131,6 +131,30 @@ def test_index_search_returns_total_and_hits(connect, es):
     assert es.calls.last.request.headers["authorization"] == "es-key"
 
 
+def test_index_search_requests_exact_total_by_default(connect, es):
+    es.respond(json={"hits": {"total": {"value": 23552, "relation": "eq"}, "hits": []}})
+    query = {"query": {"match": {"title.default": "climate"}}, "size": 0}
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    assert result["total"] == 23552
+    assert result["total_relation"] == "eq"
+    assert sent_body(es)["track_total_hits"] is True
+    assert sent_body(es)["timeout"] == "10s"
+    assert "track_total_hits" not in query
+
+
+@pytest.mark.parametrize(("threshold", "relation"), [(100, "gte"), (30000, "eq"), (False, None)])
+def test_index_search_preserves_total_hits_setting(connect, es, threshold, relation):
+    total = {"value": 100, "relation": relation} if relation else 100
+    es.respond(json={"hits": {"total": total, "hits": []}})
+    query = {"query": {"match_all": {}}, "size": 0, "track_total_hits": threshold}
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    assert sent_body(es)["track_total_hits"] == threshold
+    if relation:
+        assert result["total_relation"] == relation
+    else:
+        assert "total_relation" not in result
+
+
 def test_index_search_size_is_capped_at_50(connect, es):
     query = {"query": {"match_all": {}}, "size": 500}
     result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data

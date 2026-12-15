@@ -114,6 +114,7 @@ def es_guard(query_body: dict, known_fields: set[str] | None = None) -> tuple[di
 
     clamps: dict = {}
     body = es_fix_query(query_body, clamps)
+    body.setdefault("track_total_hits", True)
 
     from_size = body.get("from", 0) + body.get("size", 10)
     if from_size > ES_MAX_FROM_PLUS_SIZE:

@@ -202,6 +202,8 @@ async def index_search(index: str, query_body: dict) -> dict:
         hits.append(item)
 
     result = {"total": total, "hits": hits}
+    if isinstance(total_data, dict) and "relation" in total_data:
+        result["total_relation"] = total_data["relation"]
     if "aggregations" in data:
         result["aggregations"] = _shape_aggregation(data["aggregations"], notes)
     response_hits = hit_data.get("hits", [])
