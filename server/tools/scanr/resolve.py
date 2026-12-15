@@ -1,7 +1,7 @@
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.elastic import es_search
 from tools.scanr.registry import get_index
-from tools.scanr.schema import index_get_base_schema, index_known_fields
+from tools.scanr.schema import index_get_base_schema, index_keyword_fields, index_known_fields
 
 
 async def index_get_resolve(index: str) -> dict:
@@ -27,7 +27,9 @@ async def index_resolve(index: str, query: str, limit: int = 5) -> dict:
         "_source": list(dict.fromkeys([*source_fields, "id"])),
         "size": limit,
     }
-    data, clamps = await es_search(get_index(index).es_index, body, await index_known_fields(index))
+    data, clamps = await es_search(
+        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+    )
     result = {
         "candidates": [hit["_source"] for hit in data.get("hits", {}).get("hits", [])],
         "instruction": "If multiple candidates are returned, you MUST present them to the user and ask which one to use. Never silently pick one.",

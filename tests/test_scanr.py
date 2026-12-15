@@ -1,10 +1,12 @@
 """/scanr: schema discovery, entity resolution, searches and aggregations against a mocked Elasticsearch."""
 
+import asyncio
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 
-from tools.scanr import schema
+from tools.scanr import resolve, schema
 from tools.scanr.search import MAX_RESPONSE_CHARS
 from tools.scanr.registry import INDEXES
 
@@ -32,7 +34,8 @@ fields:
     type: keyword
     description: Author name
   internal_hash:
-    type: keyword
+    type: text
+    has_keyword: true
     exclude: true
 resolve:
   search_fields: [title.default]
@@ -131,6 +134,29 @@ def test_index_search_returns_total_and_hits(connect, es):
     assert es.calls.last.request.headers["authorization"] == "es-key"
 
 
+def test_index_search_fixes_keyword_filter_and_reports_it(connect, upstream):
+    schema_with_affiliation = SCHEMA_YAML.replace(
+        "  year:\n", "  affiliations.id:\n    type: text\n    has_keyword: true\n  year:\n"
+    )
+    upstream.get("https://schemas.test/scanr-publications.yaml").respond(text=schema_with_affiliation)
+    es = upstream.post("https://es.test/scanr-publications/_search").respond(
+        json={"hits": {"total": {"value": 201000, "relation": "eq"}, "hits": []}}
+    )
+    query = {"query": {"term": {"affiliations.id": "t6Cq5"}}, "size": 0}
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    assert result["total"] == 201000
+    assert result["clamped"]["fixed"]["term_on_text"] == ["affiliations.id"]
+    assert sent_body(es)["query"] == {"term": {"affiliations.id.keyword": "t6Cq5"}}
+
+
+def test_keyword_fields_exclude_hidden_fields(connect, es):
+    query = {"query": {"term": {"internal_hash": "value"}}}
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query})
+    assert result.is_error
+    assert not es.called
+    assert asyncio.run(schema.index_keyword_fields("scanr_publications")) == {"title.default"}
+
+
 def test_index_search_requests_exact_total_by_default(connect, es):
     es.respond(json={"hits": {"total": {"value": 23552, "relation": "eq"}, "hits": []}})
     query = {"query": {"match": {"title.default": "climate"}}, "size": 0}
@@ -199,11 +225,34 @@ def test_resolve_returns_candidates(connect, es):
     assert sent_body(es)["query"]["multi_match"] == {"query": "open science", "fields": ["title.default"]}
 
 
+def test_resolve_passes_keyword_fields_to_search(connect, es, monkeypatch):
+    mock_search = AsyncMock(return_value=({"hits": {"hits": []}}, {}))
+    monkeypatch.setattr(resolve, "es_search", mock_search)
+    result = connect("/scanr").call("scanr_resolve", {"index": "scanr_publications", "resolve_query": "science"})
+    assert not result.is_error
+    assert mock_search.await_args.args[3] == {"title.default"}
+
+
 def test_field_values_uses_the_schema_aggregation_field(connect, es):
     result = connect("/scanr").call("scanr_field_values", {"index": "scanr_publications", "values_field": "title.default", "values_limit": 5}).data
     assert result["aggregation_field"] == "title.default.keyword"
     assert result["buckets"] == [{"key": 2024, "doc_count": 2}]
     assert sent_body(es)["aggs"]["values"]["terms"] == {"field": "title.default.keyword", "size": 5}
+
+
+@pytest.mark.parametrize(("field", "mode"), [("title.default", "values"), ("year", "stats")])
+def test_field_values_fixes_keyword_filters(connect, es, field, mode):
+    result = connect("/scanr").call(
+        "scanr_field_values",
+        {
+            "index": "scanr_publications",
+            "values_field": field,
+            "mode": mode,
+            "values_filter": {"term": {"title.default": "climate"}},
+        },
+    ).data
+    assert sent_body(es)["query"] == {"term": {"title.default.keyword": "climate"}}
+    assert result["clamped"]["fixed"]["term_on_text"] == ["title.default"]
 
 
 def test_field_values_contains_and_prefix_are_applied_to_buckets(connect, es):

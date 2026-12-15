@@ -36,6 +36,7 @@ ES_FIELD_CLAUSES = {
     "exists",
 }
 ES_CLAUSE_OPTIONS = {"field", "boost", "_name"}
+ES_KEYWORD_CLAUSES = {"term", "terms", "prefix", "wildcard"}
 
 ES_ERROR_HINTS = {
     "parsing_exception": "The query syntax is invalid. Check the query structure.",
@@ -52,13 +53,15 @@ def es_headers() -> dict:
     return headers
 
 
-async def es_search(es_index: str, query_body: dict, known_fields: set[str] | None = None) -> tuple[dict, dict]:
+async def es_search(
+    es_index: str, query_body: dict, known_fields: set[str] | None = None, keyword_fields: set[str] | None = None
+) -> tuple[dict, dict]:
     """
     Run a guarded search on an Elasticsearch index.
     Returns the response and the limits that were clamped to run the query.
     """
 
-    body, clamps = es_guard(query_body, known_fields)
+    body, clamps = es_guard(query_body, known_fields, keyword_fields)
     body["timeout"] = ES_QUERY_TIMEOUT
     url = f"{ES_URL}/{es_index}/_search"
     response = await request(
@@ -78,7 +81,9 @@ async def es_search(es_index: str, query_body: dict, known_fields: set[str] | No
     return response.json(), clamps
 
 
-def es_guard(query_body: dict, known_fields: set[str] | None = None) -> tuple[dict, dict]:
+def es_guard(
+    query_body: dict, known_fields: set[str] | None = None, keyword_fields: set[str] | None = None
+) -> tuple[dict, dict]:
     """
     Reject unsafe or unsupported request bodies, clamp limits, and check field names when the schema is known.
     Returns the body to send and the clamped limits.
@@ -113,7 +118,7 @@ def es_guard(query_body: dict, known_fields: set[str] | None = None) -> tuple[di
         )
 
     clamps: dict = {}
-    body = es_fix_query(query_body, clamps)
+    body = es_fix_query(query_body, clamps, keyword_fields)
     body.setdefault("track_total_hits", True)
 
     from_size = body.get("from", 0) + body.get("size", 10)
@@ -161,7 +166,9 @@ def _agg_depth(aggs) -> int:
     )
 
 
-def es_fix_query(query_body: dict, clamps: dict | None = None) -> dict:
+def es_fix_query(
+    query_body: dict, clamps: dict | None = None, keyword_fields: set[str] | None = None
+) -> dict:
     """
     Auto-fix common LLM query mistakes before sending to ES.
     Clamped limits are recorded in clamps when it is given. The input is not modified.
@@ -181,6 +188,9 @@ def es_fix_query(query_body: dict, clamps: dict | None = None) -> dict:
         query["size"] = ES_MAX_SIZE
 
     _cap_agg_sizes(query.get("aggs") or query.get("aggregations"), report)
+    if keyword_fields:
+        _fix_keyword_clauses(query.get("query"), keyword_fields, report)
+        _fix_keyword_aggregation_filters(query.get("aggs") or query.get("aggregations"), keyword_fields, report)
 
     # must with only term/range/bool clauses → move to filter
     if "query" in query and "bool" in query["query"]:
@@ -212,6 +222,46 @@ def es_fix_query(query_body: dict, clamps: dict | None = None) -> dict:
         del query["_source"]
 
     return query
+
+
+def _fix_keyword_clauses(obj, keyword_fields: set[str], report: dict) -> None:
+    if isinstance(obj, list):
+        for item in obj:
+            _fix_keyword_clauses(item, keyword_fields, report)
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            if key in ES_KEYWORD_CLAUSES and isinstance(value, dict):
+                for field in list(value):
+                    if field not in {"boost", "_name"} and field in keyword_fields and not field.endswith(".keyword"):
+                        target = f"{field}.keyword"
+                        if target in value:
+                            raise _rejected(
+                                "duplicate_field",
+                                f"Cannot rewrite {field!r} to {target!r}: both fields are present.",
+                                "Use only the keyword field in the clause.",
+                            )
+                        value[target] = value.pop(field)
+                        report.setdefault("fixed", {}).setdefault("term_on_text", []).append(field)
+            elif key not in ES_FIELD_CLAUSES:
+                _fix_keyword_clauses(value, keyword_fields, report)
+
+
+def _fix_keyword_aggregation_filters(aggs, keyword_fields: set[str], report: dict) -> None:
+    if not isinstance(aggs, dict):
+        return
+    for agg in aggs.values():
+        if not isinstance(agg, dict):
+            continue
+        _fix_keyword_clauses(agg.get("filter"), keyword_fields, report)
+        filters = agg.get("filters")
+        if isinstance(filters, dict):
+            named_filters = filters.get("filters")
+            if isinstance(named_filters, dict):
+                for filter_query in named_filters.values():
+                    _fix_keyword_clauses(filter_query, keyword_fields, report)
+            else:
+                _fix_keyword_clauses(named_filters, keyword_fields, report)
+        _fix_keyword_aggregation_filters(agg.get("aggs") or agg.get("aggregations"), keyword_fields, report)
 
 
 def _cap_agg_sizes(aggs, report: dict) -> None:

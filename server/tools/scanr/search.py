@@ -6,7 +6,7 @@ from helpers.elastic import es_search
 from helpers.logger import get_logger
 from tools.scanr.registry import get_index
 from tools.scanr import schema
-from tools.scanr.schema import index_get_aggregation_field, index_known_fields, index_primary_fields
+from tools.scanr.schema import index_get_aggregation_field, index_keyword_fields, index_known_fields, index_primary_fields
 
 logger = get_logger(__name__)
 
@@ -133,7 +133,9 @@ async def index_field_values(
             "query": filter_query or {"match_all": {}},
             "aggs": {"stats": {"stats": {"field": aggregation_field}}},
         }
-        data, clamps = await es_search(get_index(index).es_index, body, await index_known_fields(index))
+        data, clamps = await es_search(
+            get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+        )
         result = {
             "index": index,
             "field": field,
@@ -158,7 +160,9 @@ async def index_field_values(
             }
         },
     }
-    data, clamps = await es_search(get_index(index).es_index, body, await index_known_fields(index))
+    data, clamps = await es_search(
+        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+    )
     aggregation = data.get("aggregations", {}).get("values", {})
     notes: set[str] = set()
     result = {
@@ -188,7 +192,9 @@ async def index_search(index: str, query_body: dict) -> dict:
         if primary:
             body["_source"] = primary
 
-    data, clamps = await es_search(get_index(index).es_index, body, await index_known_fields(index))
+    data, clamps = await es_search(
+        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+    )
     hit_data = data.get("hits", {})
     total_data = hit_data.get("total", 0)
     total = total_data.get("value", 0) if isinstance(total_data, dict) else total_data

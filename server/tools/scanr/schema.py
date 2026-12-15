@@ -59,6 +59,12 @@ async def index_known_fields(index: str) -> set[str]:
     return {name for name, field in fields.items() if not field.get("exclude", False)}
 
 
+async def index_keyword_fields(index: str) -> set[str]:
+    """Names of exposed fields with a keyword subfield."""
+    fields = (await index_get_base_schema(index)).get("fields", {})
+    return {name for name, field in fields.items() if field.get("has_keyword") and not field.get("exclude", False)}
+
+
 async def index_primary_fields(index: str) -> list[str]:
     """Primary fields, which are returned by default in search results."""
     fields = (await index_get_base_schema(index)).get("fields", {})
