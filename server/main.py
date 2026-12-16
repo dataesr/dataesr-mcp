@@ -1,5 +1,10 @@
-import uvicorn
 import contextlib
+import math
+import os
+import time
+from collections import defaultdict, deque
+
+import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
@@ -54,6 +59,30 @@ def _bearer_credential(request: Request) -> credentials.Credential | None:
     return credentials.by_secret(token) or oauth.access_credential(token)
 
 
+class SlidingWindowRateLimiter:
+    def __init__(self, limit: int, window_seconds: int):
+        self.limit = limit
+        self.window_seconds = window_seconds
+        # This in-memory counter is per replica; TODO: shared storage if the service scales out.
+        self._requests: dict[str, deque[float]] = defaultdict(deque)
+
+    def retry_after(self, credential_id: str) -> int | None:
+        now = time.monotonic()
+        requests = self._requests[credential_id]
+        cutoff = now - self.window_seconds
+        while requests and requests[0] <= cutoff:
+            requests.popleft()
+        if len(requests) >= self.limit:
+            return max(1, math.ceil(requests[0] + self.window_seconds - now))
+        requests.append(now)
+        return None
+
+
+rate_limiter = SlidingWindowRateLimiter(
+    int(os.getenv("MCP_RATE_LIMIT", 60)),
+    int(os.getenv("MCP_RATE_WINDOW_SECONDS", 60)),
+)
+
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if oauth.is_public_path(request.url.path):
@@ -65,6 +94,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 content="Unauthorized",
                 status_code=401,
                 headers={"WWW-Authenticate": f'Bearer realm="mcp", resource_metadata="{metadata}"'},
+            )
+        retry_after = rate_limiter.retry_after(credential.id)
+        if retry_after is not None:
+            return Response(
+                content="Too Many Requests",
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
             )
         scope = request.url.path.lstrip("/").split("/", 1)[0]
         if scope in credentials.ROUTE_SCOPES and not credential.allows(scope):

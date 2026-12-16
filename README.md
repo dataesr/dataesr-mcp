@@ -15,6 +15,10 @@ The tools of each route (`/scanr`, `/match`, `/rag`, `/tableaux`), with example 
 
 All MCP endpoints require a bearer token: either a credential secret used directly, or an OAuth 2.1 access token (authorization code + PKCE, refresh tokens, `client_credentials`) obtained with one.
 
+Requests are rate-limited per credential. `MCP_RATE_LIMIT` sets the allowed requests per window (default `60`), and
+`MCP_RATE_WINDOW_SECONDS` sets the sliding-window duration (default `60` seconds). Limits are held in memory per
+replica; use shared storage if deploying multiple replicas and needing a global limit.
+
 ### OAuth clients (e.g. Claude)
 
 Two ways to connect an OAuth client:

@@ -54,6 +54,23 @@ def test_missing_or_wrong_token_is_rejected(http, token):
     assert 'resource_metadata="https://mcp.test/.well-known/oauth-protected-resource/scanr"' in response.headers["www-authenticate"]
 
 
+def test_rate_limit_is_per_credential(http, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "rate_limiter", main.SlidingWindowRateLimiter(2, 60))
+
+    def request(token):
+        return http.get("/scanr", headers={"Authorization": f"Bearer {token}"})
+
+    assert request(TOKEN).status_code != 429
+    assert request(TOKEN).status_code != 429
+    limited = request(TOKEN)
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+
+    assert request("scanr-secret").status_code != 429
+
+
 def test_discovery_documents_are_public(http):
     resource = http.get("/.well-known/oauth-protected-resource/scanr").json()
     assert resource["resource"] == "https://mcp.test/scanr"

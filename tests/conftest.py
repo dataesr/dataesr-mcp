@@ -15,6 +15,7 @@ SCOPE_SECRETS = {
 os.environ.update(
     {
         "MCP_AUTH_TOKEN": TOKEN,
+        "MCP_RATE_LIMIT": "10000",
         "MCP_SIGNING_KEY": "signing-key",
         "MCP_OAUTH_CLIENT_ID": "dataesr",
         **{f"MCP_TOKEN_{scope.upper()}": secret for scope, secret in SCOPE_SECRETS.items()},
