@@ -52,16 +52,27 @@ async def _fetch_schema(index: IndexName) -> dict:
     return yaml.safe_load(response.text)
 
 
+async def index_query_fields(index: IndexName) -> tuple[set[str], set[str]]:
+    """Return exposed fields and those with keyword subfields for guarded searches."""
+    fields = (await index_get_base_schema(index)).get("fields", {})
+    known_fields = {name for name, field in fields.items() if not field.get("exclude", False)}
+    keyword_fields = {
+        name for name, field in fields.items()
+        if field.get("has_keyword") and not field.get("exclude", False)
+    }
+    return known_fields, keyword_fields
+
+
 async def index_known_fields(index: IndexName) -> set[str]:
     """Names of the fields an index exposes, used to validate queries."""
-    fields = (await index_get_base_schema(index)).get("fields", {})
-    return {name for name, field in fields.items() if not field.get("exclude", False)}
+    known_fields, _ = await index_query_fields(index)
+    return known_fields
 
 
 async def index_keyword_fields(index: IndexName) -> set[str]:
     """Names of exposed fields with a keyword subfield."""
-    fields = (await index_get_base_schema(index)).get("fields", {})
-    return {name for name, field in fields.items() if field.get("has_keyword") and not field.get("exclude", False)}
+    _, keyword_fields = await index_query_fields(index)
+    return keyword_fields
 
 
 async def index_primary_fields(index: IndexName) -> list[str]:

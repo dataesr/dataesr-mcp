@@ -1,8 +1,7 @@
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.elastic import es_search
 from tools.scanr.registry import IndexName
-from tools.scanr.schema import index_get_base_schema, index_keyword_fields, index_known_fields
-
+from tools.scanr.schema import index_get_base_schema, index_query_fields
 
 INSTRUCTION_MAPPING = {
     "scanr-organizations": "For multiple organization candidates, check their publication counts in scanr-publications before presenting the options. "
@@ -31,12 +30,8 @@ async def index_resolve(index: IndexName, query: str, limit: int = 5) -> dict:
         "_source": list(dict.fromkeys([*source_fields, "id"])),
         "size": limit,
     }
-    data, clamps = await es_search(
-        index,
-        body,
-        await index_known_fields(index),
-        await index_keyword_fields(index),
-    )
+    known_fields, keyword_fields = await index_query_fields(index)
+    data, clamps = await es_search(index, body, known_fields, keyword_fields)
     result = {
         "candidates": [hit["_source"] for hit in data.get("hits", {}).get("hits", [])],
         "instruction": (

@@ -242,12 +242,16 @@ def test_resolve_returns_candidates(connect, es):
     assert sent_body(es)["query"]["multi_match"] == {"query": "open science", "fields": ["title.default"]}
 
 
-def test_resolve_passes_keyword_fields_to_search(connect, es, monkeypatch):
+def test_resolve_uses_schema_aware_search(connect, es, monkeypatch):
     mock_search = AsyncMock(return_value=({"hits": {"hits": []}}, {}))
-    monkeypatch.setattr(resolve, "es_search", mock_search)
+    monkeypatch.setattr(resolve, "scanr_es_search", mock_search)
     result = connect("/scanr").call("scanr_resolve", {"index": "scanr-publications", "resolve_query": "science"})
     assert not result.is_error
-    assert mock_search.await_args.args[3] == {"title.default"}
+    assert mock_search.await_args.args == ("scanr-publications", {
+        "query": {"multi_match": {"query": "science", "fields": ["title.default"]}},
+        "_source": ["id", "title.default"],
+        "size": 5,
+    })
 
 
 def test_field_values_uses_the_schema_aggregation_field(connect, es):

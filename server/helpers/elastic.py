@@ -54,7 +54,10 @@ def es_headers() -> dict:
 
 
 async def es_search(
-    es_index: str, query_body: dict, known_fields: set[str] | None = None, keyword_fields: set[str] | None = None
+    es_index: str,
+    query_body: dict,
+    known_fields: set[str] | None = None,
+    keyword_fields: set[str] | None = None,
 ) -> tuple[dict, dict]:
     """
     Run a guarded search on an Elasticsearch index.

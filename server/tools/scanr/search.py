@@ -2,11 +2,11 @@ import json
 import re
 from typing import Literal
 from mcp.server.fastmcp.exceptions import FastMCPError
-from helpers.elastic import es_search
 from helpers.logger import get_logger
+from helpers.elastic import es_search
 from tools.scanr.registry import IndexName
 from tools.scanr import schema
-from tools.scanr.schema import index_get_aggregation_field, index_keyword_fields, index_known_fields, index_primary_fields
+from tools.scanr.schema import index_get_aggregation_field, index_primary_fields, index_query_fields
 
 logger = get_logger(__name__)
 
@@ -77,9 +77,8 @@ def _finalise(result: dict, notes: set[str]) -> dict:
     while len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESPONSE_CHARS and result.get("buckets"):
         result["buckets"].pop()
         result["truncated"] = True
-    while (
-        len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESPONSE_CHARS
-        and _drop_last_bucket(result.get("aggregations"))
+    while len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESPONSE_CHARS and _drop_last_bucket(
+        result.get("aggregations")
     ):
         result["truncated"] = True
     if len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESPONSE_CHARS and "aggregations" in result:
@@ -95,7 +94,7 @@ def _finalise(result: dict, notes: set[str]) -> dict:
 
 
 def _escape_lucene_regex(value: str) -> str:
-    return re.sub(r'([.+*?()|{}\[\]\\\"#@&<>~])', r"\\\1", value)
+    return re.sub(r"([.+*?()|{}\[\]\\\"#@&<>~])", r"\\\1", value)
 
 
 async def index_field_values(
@@ -117,15 +116,27 @@ async def index_field_values(
     field_schema = (await schema.index_get_base_schema(index)).get("fields", {}).get(field, {})
     field_type = field_schema.get("type")
     if (contains is not None or prefix is not None) and field_type not in {
-        "text", "keyword", "constant_keyword", "wildcard",
+        "text",
+        "keyword",
+        "constant_keyword",
+        "wildcard",
     }:
         raise FastMCPError("contains and prefix filters require a string field.")
     if mode == "stats":
         if contains is not None or prefix is not None:
             raise FastMCPError("contains and prefix filters are only available in values mode.")
         if field_type not in {
-            "byte", "short", "integer", "long", "unsigned_long",
-            "half_float", "float", "double", "scaled_float", "date", "date_nanos",
+            "byte",
+            "short",
+            "integer",
+            "long",
+            "unsigned_long",
+            "half_float",
+            "float",
+            "double",
+            "scaled_float",
+            "date",
+            "date_nanos",
         }:
             raise FastMCPError(f"Statistics are only available for numeric and date fields, not {field_type!r}.")
         body = {
@@ -133,9 +144,8 @@ async def index_field_values(
             "query": filter_query or {"match_all": {}},
             "aggs": {"stats": {"stats": {"field": aggregation_field}}},
         }
-        data, clamps = await es_search(
-            index, body, await index_known_fields(index), await index_keyword_fields(index)
-        )
+        known_fields, keyword_fields = await index_query_fields(index)
+        data, clamps = await es_search(index, body, known_fields, keyword_fields)
         result = {
             "index": index,
             "field": field,
@@ -154,15 +164,10 @@ async def index_field_values(
     body = {
         "size": 0,
         "query": filter_query or {"match_all": {}},
-        "aggs": {
-            "values": {
-                "terms": terms
-            }
-        },
+        "aggs": {"values": {"terms": terms}},
     }
-    data, clamps = await es_search(
-        index, body, await index_known_fields(index), await index_keyword_fields(index)
-    )
+    known_fields, keyword_fields = await index_query_fields(index)
+    data, clamps = await es_search(index, body, known_fields, keyword_fields)
     aggregation = data.get("aggregations", {}).get("values", {})
     notes: set[str] = set()
     result = {
@@ -182,8 +187,6 @@ async def index_field_values(
     return _finalise(result, notes)
 
 
-
-
 async def index_search(index: IndexName, query_body: dict) -> dict:
     """Run a search and normalize the Elasticsearch response. Without _source, returns the primary fields."""
     body = dict(query_body)
@@ -192,9 +195,8 @@ async def index_search(index: IndexName, query_body: dict) -> dict:
         if primary:
             body["_source"] = primary
 
-    data, clamps = await es_search(
-        index, body, await index_known_fields(index), await index_keyword_fields(index)
-    )
+    known_fields, keyword_fields = await index_query_fields(index)
+    data, clamps = await es_search(index, body, known_fields, keyword_fields)
     hit_data = data.get("hits", {})
     total_data = hit_data.get("total", 0)
     total = total_data.get("value", 0) if isinstance(total_data, dict) else total_data
