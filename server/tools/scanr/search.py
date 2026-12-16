@@ -2,13 +2,10 @@ import json
 import re
 from typing import Literal
 from mcp.server.fastmcp.exceptions import FastMCPError
-from helpers.logger import get_logger
 from helpers.elastic import es_search
 from tools.scanr.registry import IndexName
 from tools.scanr import schema
 from tools.scanr.schema import index_get_aggregation_field, index_primary_fields, index_query_fields
-
-logger = get_logger(__name__)
 
 MAX_STRING_CHARS = 300
 MAX_LIST_ITEMS = 50
@@ -220,5 +217,4 @@ async def index_search(index: IndexName, query_body: dict) -> dict:
     if clamps:
         result["clamped"] = clamps
 
-    logger.debug(f"{body=}")
     return _finalise(result, notes)

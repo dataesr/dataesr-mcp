@@ -6,6 +6,7 @@ import re
 from jsonschema import Draft202012Validator
 from pydantic import Field
 from tools.tableaux.repository import GitHubRepo, RepoError
+from helpers.metrics import log_tool
 
 INDEX_PATH = os.environ.get("TABLEAUX_PROTOTYPE_INDEX_PATH", "docs/dashboard-prototype/prototype.index.json")
 SCHEMA_TEMPLATE_ID = "manifest-schema"
@@ -161,7 +162,7 @@ async def validation(repo, spec: dict) -> dict:
     preview = isinstance(spec, dict) and spec.get("data_mode") == "approved-read-only-preview"
     if preview and not errors:
         approval = spec.get("preview_approval") if isinstance(spec.get("preview_approval"), dict) else {}
-        owner = approval.get("owner", "")
+        owner = approval.get("owner", "")  # ty: ignore[missing-union-attribute]
         if not owner or owner.strip().lower() in ("me", "myself", "self"):
             warnings.append(
                 "preview_approval.owner is self-declared; a named data owner must confirm the approval and access controls."
@@ -239,12 +240,15 @@ async def bundle_validation(repo, board_id: str) -> dict:
 
 
 def register(mcp):
+
     @mcp.tool()
+    @log_tool
     async def list_guidance() -> dict:
         """List the repository guidance documents (AGENTS.md files, README, skills). Start here."""
         return await guidance_index(repository)
 
     @mcp.tool()
+    @log_tool
     async def get_guidance(
         guidance_id: str = Field(description="An id returned by list_guidance, e.g. 'agents'."),
     ) -> dict:
@@ -252,11 +256,13 @@ def register(mcp):
         return await guidance_document(repository, guidance_id)
 
     @mcp.tool()
+    @log_tool
     async def list_templates() -> dict:
         """List the board templates (client skeleton, server router with fixtures, chart, schema)."""
         return await template_index(repository)
 
     @mcp.tool()
+    @log_tool
     async def get_template(
         template_id: str = Field(description="An id returned by list_templates."),
     ) -> dict:
@@ -264,11 +270,13 @@ def register(mcp):
         return await template_bundle(repository, template_id)
 
     @mcp.tool()
+    @log_tool
     async def list_data_sources() -> dict:
         """List data sources and whether a prototype may use them without approval."""
         return await data_source_index(repository)
 
     @mcp.tool()
+    @log_tool
     async def get_data_source_guide(
         source_id: str = Field(description="An id returned by list_data_sources."),
     ) -> dict:
@@ -276,11 +284,13 @@ def register(mcp):
         return await data_source_guide(repository, source_id)
 
     @mcp.tool()
+    @log_tool
     async def list_dashboard_components() -> dict:
         """List reusable components found in the tableaux repository."""
         return await component_index(repository)
 
     @mcp.tool()
+    @log_tool
     async def recommend_architecture(
         data_sources: list[str] = Field(
             default_factory=list,
@@ -291,21 +301,25 @@ def register(mcp):
         return await recommendation(repository, data_sources)
 
     @mcp.tool()
+    @log_tool
     async def validate_dashboard_spec(spec: dict) -> dict:
         """Validate a board.manifest.json against the repository schema; executes no code."""
         return await validation(repository, spec)
 
     @mcp.tool()
+    @log_tool
     async def list_chart_examples() -> dict:
         """List chart examples, marking the server-routed one to copy and legacy ones to avoid."""
         return await chart_examples(repository)
 
     @mcp.tool()
+    @log_tool
     async def list_existing_boards() -> dict:
         """List the board ids already in the repository, to avoid a collision."""
         return {**_source(repository), "board_ids": await existing_board_ids(repository)}
 
     @mcp.tool()
+    @log_tool
     async def validate_board_bundle(
         board_id: str = Field(description="The board folder name, e.g. 'research-funding'."),
     ) -> dict:

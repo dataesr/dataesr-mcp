@@ -6,6 +6,7 @@ from mcp.types import ToolAnnotations
 from tools.scanr import resolve, schema, search
 from tools.scanr.registry import INDEXES, IndexName
 from helpers.elastic import es_search, ES_MAX_SIZE
+from helpers.metrics import log_tool
 
 INSTRUCTIONS = (
     """
@@ -49,6 +50,7 @@ def register(mcp: FastMCP):
         description="List scanR indexes with descriptions, primary fields and document counts.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_list_indexes() -> dict:
         """List available indexes and their basic metadata."""
 
@@ -72,6 +74,7 @@ def register(mcp: FastMCP):
         description="Return a compact, searchable page of one index's fields. Filter by prefix or field name/description; use aggregation_field for aggregations.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_get_schema(
         index: IndexName,
         schema_filter: Annotated[
@@ -107,6 +110,7 @@ def register(mcp: FastMCP):
         description="Return the full description, notes, cross-index links and examples for one schema field.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_describe_field(index: IndexName, field: str) -> dict:
         """Return full metadata for a field in one scanR index."""
         return await schema.index_describe_field(index, field)
@@ -116,6 +120,7 @@ def register(mcp: FastMCP):
         description="Look up a person, organization, project or other entity by name. Returns candidate IDs for exact filters. If several candidates match, ask the user which one is meant.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_resolve(
         index: IndexName,
         resolve_query: str,
@@ -132,6 +137,7 @@ def register(mcp: FastMCP):
         description=f"Execute a raw Elasticsearch request against one scanR index. Use only fields from scanr_get_schema. Hits are capped at {ES_MAX_SIZE} and _source defaults to primary fields.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_index_search(index: IndexName, search_query: dict) -> dict:
         """Execute an Elasticsearch query against the selected scanR index."""
         return await search.index_search(index, search_query)
@@ -141,6 +147,7 @@ def register(mcp: FastMCP):
         description="Return common values or numeric/date statistics for a schema field. Optional contains/prefix filters narrow value buckets.",
         annotations=READ_ONLY,
     )
+    @log_tool
     async def scanr_field_values(
         index: IndexName,
         values_field: str,

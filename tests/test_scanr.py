@@ -134,6 +134,55 @@ def test_index_search_returns_total_and_hits(connect, es):
     assert es.calls.last.request.headers["authorization"] == "es-key"
 
 
+def test_tool_metrics_log_zero_hits_and_clamps_without_query_text(connect, es, caplog):
+    es.respond(json={"took": 7, "hits": {"total": {"value": 0}, "hits": []}})
+    caplog.set_level("INFO", logger="server.tool_metrics")
+
+    result = connect("/scanr").call(
+        "scanr_index_search",
+        {
+            "index": "scanr-publications",
+            "search_query": {
+                "query": {"match": {"title.default": "sensitive query text"}},
+                "size": 500,
+            },
+        },
+    )
+
+    assert not result.is_error
+    records = [record for record in caplog.records if record.name == "server.tool_metrics"]
+    assert len(records) == 1
+    assert records[0].message.startswith("tool_metrics ")
+    assert "sensitive query text" not in records[0].message
+    metrics = json.loads(records[0].message.removeprefix("tool_metrics "))
+    assert metrics["tool"] == "scanr_index_search"
+    assert metrics["es_took_ms"] == 7
+    assert metrics["hit_count"] == 0
+    assert metrics["zero_hits"] is True
+    assert metrics["clamped_keys"] == ["size_capped_from"]
+    assert metrics["error_code"] is None
+
+
+def test_tool_metrics_log_error_code(connect, es, caplog):
+    es.respond(400, json={"error": {"type": "parsing_exception", "reason": "bad clause"}})
+    caplog.set_level("INFO", logger="server.tool_metrics")
+
+    result = connect("/scanr").call(
+        "scanr_index_search",
+        {"index": "scanr-publications", "search_query": {"query": {"match_all": {}}}},
+    )
+
+    assert result.is_error
+    records = [record for record in caplog.records if record.name == "server.tool_metrics"]
+    assert len(records) == 1
+    metrics = json.loads(records[0].message.removeprefix("tool_metrics "))
+    assert metrics["tool"] == "scanr_index_search"
+    assert metrics["error_code"] == "parsing_exception"
+    assert metrics["es_took_ms"] is None
+    assert metrics["hit_count"] is None
+    assert metrics["zero_hits"] is None
+
+
 def test_index_search_preserves_histogram_and_terms_bucket_order(connect, es):
     histogram = [{"key": 2020.0, "doc_count": 1}, {"key": 2021.0, "doc_count": 5}]
     terms = [{"key": 2021, "doc_count": 5}, {"key": 2020, "doc_count": 1}]

@@ -2,9 +2,7 @@ import os
 from pydantic import Field
 from mcp.server import FastMCP
 from helpers.http import request_json
-from helpers.logger import get_logger
-
-logger = get_logger(__name__)
+from helpers.metrics import log_tool
 
 CATALOGUE_API_URL = os.getenv("CATALOGUE_API_URL", "")
 HEADERS = {"Content-Type": "application/json", "Authorization": os.getenv("CATALOGUE_API_KEY", "")}
@@ -13,6 +11,7 @@ HEADERS = {"Content-Type": "application/json", "Authorization": os.getenv("CATAL
 def register(mcp: FastMCP):
 
     @mcp.tool()
+    @log_tool
     async def flash_rag(
         query: str = Field(description="The user query to search for relevant sources (embedding distance)."),
         top_k: int = Field(default=5, description="The number of top relevant sources to return."),
@@ -29,16 +28,15 @@ def register(mcp: FastMCP):
         They contains data, statistics and numbers about the education and research french landscape.
         """
 
-        logger.debug(f"Sending query to Catalogue RAG: {query}")
         params = {"q": query, "topK": top_k}
         if use_reranker:
             params["useRerank"] = "true"
         if use_hybrid_search:
             params["useHybrid"] = "true"
 
-        data = await request_json("GET", f"{CATALOGUE_API_URL.rstrip('/')}/rag", service="catalogue", params=params, headers=HEADERS, timeout=30)
-        logger.debug(f"Received response from Catalogue RAG: {data}")
-
+        data = await request_json(
+            "GET", f"{CATALOGUE_API_URL.rstrip('/')}/rag", service="catalogue", params=params, headers=HEADERS, timeout=30
+        )
         sources = [
             {
                 "distance": source.get("distance"),

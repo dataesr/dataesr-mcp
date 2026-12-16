@@ -3,9 +3,7 @@ import copy
 import difflib
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.http import request
-from helpers.logger import get_logger
-
-logger = get_logger(__name__)
+from helpers.metrics import record_es_request, record_es_response
 
 ES_URL = os.environ.get("ES_URL")
 ES_API_KEY = os.environ.get("ES_API_KEY")
@@ -65,6 +63,7 @@ async def es_search(
     """
 
     body, clamps = es_guard(query_body, known_fields, keyword_fields)
+    record_es_request(clamps)
     body["timeout"] = ES_QUERY_TIMEOUT
     url = f"{ES_URL}/{es_index}/_search"
     response = await request(
@@ -79,9 +78,10 @@ async def es_search(
             error_type = f"http_{response.status_code}"
             reason = response.text
         hint = ES_ERROR_HINTS.get(error_type, "Fix the query and try again.")
-        logger.error(f"Invalid query: {error_type}\n Reason: {reason}\n Hint: {hint}")
         raise FastMCPError({"error": error_type, "message": reason, "hint": hint})
-    return response.json(), clamps
+    data = response.json()
+    record_es_response(data)
+    return data, clamps
 
 
 def es_guard(
@@ -186,7 +186,6 @@ def es_fix_query(
 
     # size limited to ES_MAX_SIZE
     if "size" in query and query["size"] > ES_MAX_SIZE:
-        logger.warning(f"Query size {query['size']} > {ES_MAX_SIZE}, setting to {ES_MAX_SIZE}")
         report["size_capped_from"] = query["size"]
         query["size"] = ES_MAX_SIZE
 
