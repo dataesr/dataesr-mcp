@@ -4,6 +4,10 @@ from tools.scanr.registry import get_index
 from tools.scanr.schema import index_get_base_schema, index_keyword_fields, index_known_fields
 
 
+INSTRUCTION_MAPPING = {
+    "scanr_organizations": "For multiple organization candidates, check their publication counts in scanr_publications before presenting the options. "
+}
+
 async def index_get_resolve(index: str) -> dict:
     """
     Get the resolve fields for an index.
@@ -32,7 +36,11 @@ async def index_resolve(index: str, query: str, limit: int = 5) -> dict:
     )
     result = {
         "candidates": [hit["_source"] for hit in data.get("hits", {}).get("hits", [])],
-        "instruction": "If multiple candidates are returned, you MUST present them to the user and ask which one to use. Never silently pick one.",
+        "instruction": (
+            "If multiple candidates are returned, you MUST present them to the user and ask which one to use. "
+            + INSTRUCTION_MAPPING.get(index, "")
+            + "Never silently pick one."
+        ),
     }
     if clamps:
         result["clamped"] = clamps
