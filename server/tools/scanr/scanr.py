@@ -2,13 +2,17 @@ import asyncio
 from typing import Annotated, Literal
 from pydantic import Field
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 from tools.scanr import resolve, schema, search
 from tools.scanr.registry import INDEXES, IndexName
 from helpers.elastic import es_search, ES_MAX_SIZE
 
-INSTRUCTIONS = """
+INSTRUCTIONS = (
+    """
 scanR is a French research information database. Pick the index matching the record type:
-""" + "\n".join(f"- {name}: {spec.description}" for name, spec in INDEXES.items()) + """
+"""
+    + "\n".join(f"- {name}: {spec.description}" for name, spec in INDEXES.items())
+    + """
 
 Workflow:
 1. Use scanr_list_indexes to compare index scopes when the correct index is unclear.
@@ -27,7 +31,9 @@ Ask the user before proceeding when a request admits materially different meanin
 from that region). Also confirm the unit being counted when participations may repeat per project.
 Field values are the most frequent observed values, not an exhaustive vocabulary.
 """.strip()
+)
 
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
 
 def register(mcp: FastMCP):
 
@@ -41,9 +47,11 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_list_indexes",
         description="List scanR indexes with descriptions, primary fields and document counts.",
+        annotations=READ_ONLY,
     )
     async def scanr_list_indexes() -> dict:
         """List available indexes and their basic metadata."""
+
         async def describe(name: IndexName, spec) -> dict:
             data, _ = await es_search(
                 name,
@@ -62,6 +70,7 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_get_schema",
         description="Return a compact, searchable page of one index's fields. Filter by prefix or field name/description; use aggregation_field for aggregations.",
+        annotations=READ_ONLY,
     )
     async def scanr_get_schema(
         index: IndexName,
@@ -96,6 +105,7 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_describe_field",
         description="Return the full description, notes, cross-index links and examples for one schema field.",
+        annotations=READ_ONLY,
     )
     async def scanr_describe_field(index: IndexName, field: str) -> dict:
         """Return full metadata for a field in one scanR index."""
@@ -104,6 +114,7 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_resolve",
         description="Look up a person, organization, project or other entity by name. Returns candidate IDs for exact filters. If several candidates match, ask the user which one is meant.",
+        annotations=READ_ONLY,
     )
     async def scanr_resolve(
         index: IndexName,
@@ -119,6 +130,7 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_index_search",
         description=f"Execute a raw Elasticsearch request against one scanR index. Use only fields from scanr_get_schema. Hits are capped at {ES_MAX_SIZE} and _source defaults to primary fields.",
+        annotations=READ_ONLY,
     )
     async def scanr_index_search(index: IndexName, search_query: dict) -> dict:
         """Execute an Elasticsearch query against the selected scanR index."""
@@ -127,6 +139,7 @@ def register(mcp: FastMCP):
     @mcp.tool(
         name="scanr_field_values",
         description="Return common values or numeric/date statistics for a schema field. Optional contains/prefix filters narrow value buckets.",
+        annotations=READ_ONLY,
     )
     async def scanr_field_values(
         index: IndexName,
