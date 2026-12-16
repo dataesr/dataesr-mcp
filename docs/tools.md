@@ -4,7 +4,7 @@ The server exposes four MCP endpoints. Each is a separate MCP server with its ow
 
 | Route | Purpose | Tools |
 | --- | --- | --- |
-| `/scanr` | Query the scanR indexes | `scanr_list_indexes`, `scanr_get_schema`, `scanr_describe_field`, `scanr_resolve`, `scanr_index_search`, `scanr_field_values` |
+| `/scanr` | Query the scanR indexes | `scanr_list_indexes`, `scanr_get_schema`, `scanr_describe_field`, `scanr_resolve`, `scanr_index_search`, `scanr_field_values`, `scanr_send_feedback` |
 | `/match` | Match affiliation strings to reference systems | `get_affiliation_match` |
 | `/rag` | Search Ministry publications | `flash_rag` |
 
@@ -31,8 +31,21 @@ You normally don't call these tools yourself: an AI assistant connected to the e
 4. `scanr_resolve`: turn a name ("Université de Lorraine") into an id, then filter another index with that id.
 5. `scanr_field_values`: check the real values of a categorical field (for example a project type) before filtering on it.
 6. `scanr_index_search`: use Elasticsearch queries for all searches, filters, sorting, pagination and aggregations.
+7. `scanr_send_feedback`: report a tool failure or an empty result you have reason to doubt. Do not use it for user-facing answers or notes to yourself.
 
 The workflow and disambiguation rules are sent to the assistant as server instructions and are also available as the `scanr_guide` prompt.
+
+### `scanr_send_feedback`
+
+Records `tool`, `expected` and `observed` as a structured server log entry. Keep reports concise; do not include full queries, results or sensitive information. This tool is for reporting a failed tool or a suspicious empty result, not for answering the user or keeping notes.
+
+```json
+{
+  "tool": "scanr_index_search",
+  "expected": "At least one matching record",
+  "observed": "Returned no records despite a known match"
+}
+```
 
 ### Example questions
 

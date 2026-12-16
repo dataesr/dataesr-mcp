@@ -73,6 +73,16 @@ def record_es_response(data: dict) -> None:
         metrics.hit_count = (metrics.hit_count or 0) + count
 
 
+def log_tool_feedback(tool: str, expected: str, observed: str) -> None:
+    # TODO: create issue on github instead ?
+    record = {
+        "reported_tool": tool,
+        "expected": expected,
+        "observed": observed,
+    }
+    logger.info("tool_feedback %s", json.dumps(record, separators=(",", ":"), sort_keys=True))
+
+
 def _collect_clamped_keys(value, keys: set[str], prefix: str = "") -> None:
     if isinstance(value, dict):
         for key, child in value.items():

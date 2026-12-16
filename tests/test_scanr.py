@@ -67,6 +67,30 @@ def test_lists_the_scanr_tools(connect):
         "scanr_resolve",
         "scanr_index_search",
         "scanr_field_values",
+        "scanr_send_feedback",
+    }
+
+
+def test_send_feedback_logs_structured_report(connect, caplog):
+    caplog.set_level("INFO", logger="helpers.metrics")
+
+    result = connect("/scanr").call(
+        "scanr_send_feedback",
+        {
+            "tool": "scanr_index_search",
+            "expected": "At least one matching record",
+            "observed": "Returned no records despite a known match",
+        },
+    )
+
+    assert result.data == {"status": "recorded"}
+    records = [record for record in caplog.records if record.name == "helpers.metrics"]
+    assert len(records) == 1
+    assert records[0].message.startswith("tool_feedback ")
+    assert json.loads(records[0].message.removeprefix("tool_feedback ")) == {
+        "expected": "At least one matching record",
+        "observed": "Returned no records despite a known match",
+        "reported_tool": "scanr_index_search",
     }
 
 

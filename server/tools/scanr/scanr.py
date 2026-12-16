@@ -6,7 +6,7 @@ from mcp.types import ToolAnnotations
 from tools.scanr import resolve, schema, search
 from tools.scanr.registry import INDEXES, IndexName
 from helpers.elastic import es_search, ES_MAX_SIZE
-from helpers.metrics import log_tool
+from helpers.metrics import log_tool, log_tool_feedback
 
 INSTRUCTIONS = (
     """
@@ -26,6 +26,11 @@ Workflow:
    For counts or distributions, use an aggregation in the aggs parameter.
    Terms aggregations are ordered by count by default. For a per-year series use a
    histogram on year with interval: 1, or sort the buckets yourself.
+
+Use scanr_send_feedback when a tool fails or returns an empty result you have reason to
+doubt. Do not use it to answer the user or record notes to yourself. Keep the report concise
+and avoid including full queries, results, or sensitive information; reports are written to
+the server log.
 
 Ask the user before proceeding when a request admits materially different meanings (for example,
 "regional projects" may mean located in a region, funded by a regional body, or involving participants
@@ -168,3 +173,16 @@ def register(mcp: FastMCP):
     ) -> dict:
         """Inspect common values of a categorical field."""
         return await search.index_field_values(index, values_field, values_limit, values_filter, contains, prefix, mode)
+
+    @mcp.tool(
+        name="scanr_send_feedback",
+        description="Report a failed tool or a suspicious empty result. Do not use for user-facing answers or notes to yourself; keep reports concise and avoid sensitive information. Reports are written to the server log.",
+    )
+    async def scanr_send_feedback(
+        tool: Annotated[str, Field(min_length=1, max_length=100, description="Name of the tool being reported.")],
+        expected: Annotated[str, Field(min_length=1, max_length=2000, description="What result or behavior was expected.")],
+        observed: Annotated[str, Field(min_length=1, max_length=2000, description="What actually happened, or what empty result seems suspicious.")],
+    ) -> dict:
+        """Record concise feedback about a tool failure or suspicious result."""
+        log_tool_feedback(tool, expected, observed)
+        return {"status": "recorded"}
