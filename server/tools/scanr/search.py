@@ -4,7 +4,7 @@ from typing import Literal
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.elastic import es_search
 from helpers.logger import get_logger
-from tools.scanr.registry import get_index
+from tools.scanr.registry import IndexName
 from tools.scanr import schema
 from tools.scanr.schema import index_get_aggregation_field, index_keyword_fields, index_known_fields, index_primary_fields
 
@@ -99,7 +99,7 @@ def _escape_lucene_regex(value: str) -> str:
 
 
 async def index_field_values(
-    index: str,
+    index: IndexName,
     field: str,
     limit: int = 50,
     filter_query: dict | None = None,
@@ -134,7 +134,7 @@ async def index_field_values(
             "aggs": {"stats": {"stats": {"field": aggregation_field}}},
         }
         data, clamps = await es_search(
-            get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+            index, body, await index_known_fields(index), await index_keyword_fields(index)
         )
         result = {
             "index": index,
@@ -161,7 +161,7 @@ async def index_field_values(
         },
     }
     data, clamps = await es_search(
-        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+        index, body, await index_known_fields(index), await index_keyword_fields(index)
     )
     aggregation = data.get("aggregations", {}).get("values", {})
     notes: set[str] = set()
@@ -184,7 +184,7 @@ async def index_field_values(
 
 
 
-async def index_search(index: str, query_body: dict) -> dict:
+async def index_search(index: IndexName, query_body: dict) -> dict:
     """Run a search and normalize the Elasticsearch response. Without _source, returns the primary fields."""
     body = dict(query_body)
     if "_source" not in body:
@@ -193,7 +193,7 @@ async def index_search(index: str, query_body: dict) -> dict:
             body["_source"] = primary
 
     data, clamps = await es_search(
-        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+        index, body, await index_known_fields(index), await index_keyword_fields(index)
     )
     hit_data = data.get("hits", {})
     total_data = hit_data.get("total", 0)

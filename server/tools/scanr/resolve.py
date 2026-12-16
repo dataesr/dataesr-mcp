@@ -1,14 +1,14 @@
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.elastic import es_search
-from tools.scanr.registry import get_index
+from tools.scanr.registry import IndexName
 from tools.scanr.schema import index_get_base_schema, index_keyword_fields, index_known_fields
 
 
 INSTRUCTION_MAPPING = {
-    "scanr_organizations": "For multiple organization candidates, check their publication counts in scanr_publications before presenting the options. "
+    "scanr-organizations": "For multiple organization candidates, check their publication counts in scanr-publications before presenting the options. "
 }
 
-async def index_get_resolve(index: str) -> dict:
+async def index_get_resolve(index: IndexName) -> dict:
     """
     Get the resolve fields for an index.
     """
@@ -16,7 +16,7 @@ async def index_get_resolve(index: str) -> dict:
     return schema.get("resolve", {})
 
 
-async def index_resolve(index: str, query: str, limit: int = 5) -> dict:
+async def index_resolve(index: IndexName, query: str, limit: int = 5) -> dict:
     """Resolve an entity name to candidate IDs and labels."""
     if not 1 <= limit <= 20:
         raise FastMCPError("limit must be between 1 and 20.")
@@ -32,7 +32,10 @@ async def index_resolve(index: str, query: str, limit: int = 5) -> dict:
         "size": limit,
     }
     data, clamps = await es_search(
-        get_index(index).es_index, body, await index_known_fields(index), await index_keyword_fields(index)
+        index,
+        body,
+        await index_known_fields(index),
+        await index_keyword_fields(index),
     )
     result = {
         "candidates": [hit["_source"] for hit in data.get("hits", {}).get("hits", [])],

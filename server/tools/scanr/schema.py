@@ -1,13 +1,12 @@
-import difflib
 import os
-import time
-from typing import Literal
-
 import yaml
+import time
+import difflib
+from typing import Literal
 from mcp.server.fastmcp.exceptions import FastMCPError
 from helpers.http import request
 from helpers.logger import get_logger
-from tools.scanr.registry import schema_url
+from tools.scanr.registry import IndexName, schema_url
 
 logger = get_logger(__name__)
 
@@ -15,14 +14,14 @@ SCHEMA_TTL = float(os.getenv("SCANR_SCHEMA_TTL", "3600"))
 SCHEMA_RETRY_AFTER = 300
 
 # index -> (expires_at, schema)
-_schema_cache: dict[str, tuple[float, dict]] = {}
+_schema_cache: dict[IndexName, tuple[float, dict]] = {}
 
 
 def clear_cache() -> None:
     _schema_cache.clear()
 
 
-async def index_get_base_schema(index: str) -> dict:
+async def index_get_base_schema(index: IndexName) -> dict:
     """
     Get the schema for an index, cached for SCHEMA_TTL seconds.
     If a refresh fails, the last good schema is served until the next retry.
@@ -44,7 +43,7 @@ async def index_get_base_schema(index: str) -> dict:
     return schema
 
 
-async def _fetch_schema(index: str) -> dict:
+async def _fetch_schema(index: IndexName) -> dict:
     response = await request("GET", schema_url(index), service="scanr-schemas", timeout=30)
     if not response.is_success:
         raise FastMCPError(
@@ -53,19 +52,19 @@ async def _fetch_schema(index: str) -> dict:
     return yaml.safe_load(response.text)
 
 
-async def index_known_fields(index: str) -> set[str]:
+async def index_known_fields(index: IndexName) -> set[str]:
     """Names of the fields an index exposes, used to validate queries."""
     fields = (await index_get_base_schema(index)).get("fields", {})
     return {name for name, field in fields.items() if not field.get("exclude", False)}
 
 
-async def index_keyword_fields(index: str) -> set[str]:
+async def index_keyword_fields(index: IndexName) -> set[str]:
     """Names of exposed fields with a keyword subfield."""
     fields = (await index_get_base_schema(index)).get("fields", {})
     return {name for name, field in fields.items() if field.get("has_keyword") and not field.get("exclude", False)}
 
 
-async def index_primary_fields(index: str) -> list[str]:
+async def index_primary_fields(index: IndexName) -> list[str]:
     """Primary fields, which are returned by default in search results."""
     fields = (await index_get_base_schema(index)).get("fields", {})
     return [name for name, field in fields.items() if field.get("primary") and not field.get("exclude", False)]
@@ -129,7 +128,7 @@ def field_get_infos(field: dict, field_name: str | None = None) -> dict:
     return infos
 
 
-async def index_describe_field(index: str, field_name: str) -> dict:
+async def index_describe_field(index: IndexName, field_name: str) -> dict:
     """Return full schema metadata for a single field."""
     fields = (await index_get_base_schema(index)).get("fields", {})
     field = require_known_field(index, field_name, fields)
@@ -140,7 +139,7 @@ async def index_describe_field(index: str, field_name: str) -> dict:
     }
 
 
-def require_known_field(index: str, field_name: str, fields: dict) -> dict:
+def require_known_field(index: IndexName, field_name: str, fields: dict) -> dict:
     field = fields.get(field_name)
     if not field or field.get("exclude", False):
         suggestions = difflib.get_close_matches(field_name, index_known_fields_from(fields), n=3, cutoff=0.6)
@@ -159,7 +158,7 @@ def index_known_fields_from(fields: dict) -> list[str]:
     return [name for name, metadata in fields.items() if not metadata.get("exclude", False)]
 
 
-async def index_get_aggregation_field(index: str, field_name: str) -> str:
+async def index_get_aggregation_field(index: IndexName, field_name: str) -> str:
     """Return the exact Elasticsearch field path for a terms aggregation."""
     fields = (await index_get_base_schema(index)).get("fields", {})
     field = require_known_field(index, field_name, fields)
@@ -174,7 +173,7 @@ async def index_get_aggregation_field(index: str, field_name: str) -> str:
 
 
 async def index_get_fields(
-    index: str,
+    index: IndexName,
     filter: Literal["all", "primary", "secondary"] = "primary",
     search: str | None = None,
     prefix: str | None = None,

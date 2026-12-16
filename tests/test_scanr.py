@@ -22,7 +22,7 @@ fields:
     has_keyword: true
     primary: true
     description: Publication title
-    cross_index: scanr_projects.title.default
+    cross_index: scanr-projects.title.default
     ai_suggestion:
       notes: Use the title for free-text matching.
       examples: [Climate change]
@@ -71,20 +71,20 @@ def test_lists_the_scanr_tools(connect):
 
 
 def test_list_indexes_includes_primary_fields_and_counts(connect, upstream):
-    for spec in INDEXES.values():
-        upstream.get(f"https://schemas.test/{spec.es_index}.yaml").respond(text=SCHEMA_YAML)
-        upstream.post(f"https://es.test/{spec.es_index}/_search").respond(
+    for name in INDEXES:
+        upstream.get(f"https://schemas.test/{name}.yaml").respond(text=SCHEMA_YAML)
+        upstream.post(f"https://es.test/{name}/_search").respond(
             json={"hits": {"total": {"value": 42}, "hits": []}}
         )
     result = connect("/scanr").call("scanr_list_indexes", {}).data
     assert len(result["indexes"]) == len(INDEXES)
-    publication = next(item for item in result["indexes"] if item["index"] == "scanr_publications")
+    publication = next(item for item in result["indexes"] if item["index"] == "scanr-publications")
     assert publication["doc_count"] == 42
     assert "title.default" in publication["primary_fields"]
 
 
 def test_get_schema_hides_excluded_fields_and_gives_aggregation_paths(connect, es):
-    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr_publications"}).data
+    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr-publications"}).data
     fields = result["fields"]
     assert "internal_hash" not in fields
     assert fields["title.default"]["aggregation_field"] == "title.default.keyword"
@@ -96,39 +96,39 @@ def test_get_schema_hides_excluded_fields_and_gives_aggregation_paths(connect, e
 
 
 def test_get_schema_secondary_filter_excludes_primary_fields(connect, es):
-    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr_publications", "schema_filter": "secondary"}).data
+    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr-publications", "schema_filter": "secondary"}).data
     assert set(result["fields"]) == {"authors.name"}
 
 
 def test_get_schema_can_search_prefix_and_paginate(connect, es):
     first = connect("/scanr").call(
         "scanr_get_schema",
-        {"index": "scanr_publications", "schema_filter": "all", "search": "author", "prefix": "authors.*", "limit": 1},
+        {"index": "scanr-publications", "schema_filter": "all", "search": "author", "prefix": "authors.*", "limit": 1},
     ).data
     assert list(first["fields"]) == ["authors.name"]
     assert first["fields"]["authors.name"]["description"] == "Author name"
     second = connect("/scanr").call(
         "scanr_get_schema",
-        {"index": "scanr_publications", "schema_filter": "all", "prefix": "authors.*", "limit": 1, "offset": 1},
+        {"index": "scanr-publications", "schema_filter": "all", "prefix": "authors.*", "limit": 1, "offset": 1},
     ).data
     assert second["fields"] == {}
 
 
 def test_describe_field_returns_full_metadata_and_suggests_unknown(connect, es):
-    described = connect("/scanr").call("scanr_describe_field", {"index": "scanr_publications", "field": "title.default"}).data
+    described = connect("/scanr").call("scanr_describe_field", {"index": "scanr-publications", "field": "title.default"}).data
     assert described["description"] == "Publication title"
     assert described["aggregation_field"] == "title.default.keyword"
     assert described["notes"] == "Use the title for free-text matching."
-    assert described["cross_index"] == "scanr_projects.title.default"
+    assert described["cross_index"] == "scanr-projects.title.default"
     assert described["examples"] == ["Climate change"]
-    missing = connect("/scanr").call("scanr_describe_field", {"index": "scanr_publications", "field": "titel.default"})
+    missing = connect("/scanr").call("scanr_describe_field", {"index": "scanr-publications", "field": "titel.default"})
     assert missing.is_error
     assert "title.default" in missing.text
 
 
 def test_index_search_returns_total_and_hits(connect, es):
     query = {"query": {"match": {"title.default": "climate"}}, "_source": ["id"]}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query}).data
     assert result["total"] == 2
     assert [hit["id"] for hit in result["hits"]] == ["doi10.1/a", "doi10.1/b"]
     assert es.calls.last.request.headers["authorization"] == "es-key"
@@ -143,7 +143,7 @@ def test_index_search_preserves_histogram_and_terms_bucket_order(connect, es):
         "top_years": {"terms": {"field": "year", "size": 2}},
     }
     result = connect("/scanr").call(
-        "scanr_index_search", {"index": "scanr_publications", "search_query": {"size": 0, "aggs": aggs}}
+        "scanr_index_search", {"index": "scanr-publications", "search_query": {"size": 0, "aggs": aggs}}
     )
     assert not result.is_error
     assert sent_body(es)["aggs"] == aggs
@@ -160,7 +160,7 @@ def test_index_search_fixes_keyword_filter_and_reports_it(connect, upstream):
         json={"hits": {"total": {"value": 201000, "relation": "eq"}, "hits": []}}
     )
     query = {"query": {"term": {"affiliations.id": "t6Cq5"}}, "size": 0}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query}).data
     assert result["total"] == 201000
     assert result["clamped"]["fixed"]["term_on_text"] == ["affiliations.id"]
     assert sent_body(es)["query"] == {"term": {"affiliations.id.keyword": "t6Cq5"}}
@@ -168,16 +168,16 @@ def test_index_search_fixes_keyword_filter_and_reports_it(connect, upstream):
 
 def test_keyword_fields_exclude_hidden_fields(connect, es):
     query = {"query": {"term": {"internal_hash": "value"}}}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query})
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query})
     assert result.is_error
     assert not es.called
-    assert asyncio.run(schema.index_keyword_fields("scanr_publications")) == {"title.default"}
+    assert asyncio.run(schema.index_keyword_fields("scanr-publications")) == {"title.default"}
 
 
 def test_index_search_requests_exact_total_by_default(connect, es):
     es.respond(json={"hits": {"total": {"value": 23552, "relation": "eq"}, "hits": []}})
     query = {"query": {"match": {"title.default": "climate"}}, "size": 0}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query}).data
     assert result["total"] == 23552
     assert result["total_relation"] == "eq"
     assert sent_body(es)["track_total_hits"] is True
@@ -190,7 +190,7 @@ def test_index_search_preserves_total_hits_setting(connect, es, threshold, relat
     total = {"value": 100, "relation": relation} if relation else 100
     es.respond(json={"hits": {"total": total, "hits": []}})
     query = {"query": {"match_all": {}}, "size": 0, "track_total_hits": threshold}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query}).data
     assert sent_body(es)["track_total_hits"] == threshold
     if relation:
         assert result["total_relation"] == relation
@@ -200,26 +200,26 @@ def test_index_search_preserves_total_hits_setting(connect, es, threshold, relat
 
 def test_index_search_size_is_capped_at_50(connect, es):
     query = {"query": {"match_all": {}}, "size": 500}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query}).data
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query}).data
     assert sent_body(es)["size"] == 20
     assert result["clamped"]["size_capped_from"] == 500
 
 
 def test_index_search_defaults_source_to_primary_fields(connect, es):
-    connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": {"query": {"match_all": {}}}})
+    connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": {"query": {"match_all": {}}}})
     assert sent_body(es)["_source"] == ["id", "title.default", "year"]
 
 
 def test_deep_paging_is_rejected_before_searching(connect, es):
     query = {"query": {"match_all": {}}, "from": 1000, "size": 20}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query})
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query})
     assert result.is_error
     assert not es.called
 
 
 def test_scripts_are_rejected_before_searching(connect, es):
     query = {"query": {"match_all": {}}, "script_fields": {"x": {"script": {"source": "1"}}}}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query})
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query})
     assert result.is_error
     assert not es.called
 
@@ -228,16 +228,16 @@ def test_stale_schema_is_served_when_refresh_fails(connect, upstream, monkeypatc
     monkeypatch.setattr(schema, "SCHEMA_TTL", 0)
     route = upstream.get("https://schemas.test/scanr-publications.yaml").respond(text=SCHEMA_YAML)
     session = connect("/scanr")
-    assert not session.call("scanr_get_schema", {"index": "scanr_publications"}).is_error
+    assert not session.call("scanr_get_schema", {"index": "scanr-publications"}).is_error
     route.respond(500)
-    result = session.call("scanr_get_schema", {"index": "scanr_publications"})
+    result = session.call("scanr_get_schema", {"index": "scanr-publications"})
     assert not result.is_error
     assert "title.default" in result.data["fields"]
 
 
 def test_resolve_returns_candidates(connect, es):
     es.respond(json={"hits": {"hits": [{"_source": {"id": "p1", "title": {"default": "Open science"}}}]}})
-    result = connect("/scanr").call("scanr_resolve", {"index": "scanr_publications", "resolve_query": "open science"}).data
+    result = connect("/scanr").call("scanr_resolve", {"index": "scanr-publications", "resolve_query": "open science"}).data
     assert result["candidates"][0]["id"] == "p1"
     assert sent_body(es)["query"]["multi_match"] == {"query": "open science", "fields": ["title.default"]}
 
@@ -245,13 +245,13 @@ def test_resolve_returns_candidates(connect, es):
 def test_resolve_passes_keyword_fields_to_search(connect, es, monkeypatch):
     mock_search = AsyncMock(return_value=({"hits": {"hits": []}}, {}))
     monkeypatch.setattr(resolve, "es_search", mock_search)
-    result = connect("/scanr").call("scanr_resolve", {"index": "scanr_publications", "resolve_query": "science"})
+    result = connect("/scanr").call("scanr_resolve", {"index": "scanr-publications", "resolve_query": "science"})
     assert not result.is_error
     assert mock_search.await_args.args[3] == {"title.default"}
 
 
 def test_field_values_uses_the_schema_aggregation_field(connect, es):
-    result = connect("/scanr").call("scanr_field_values", {"index": "scanr_publications", "values_field": "title.default", "values_limit": 5}).data
+    result = connect("/scanr").call("scanr_field_values", {"index": "scanr-publications", "values_field": "title.default", "values_limit": 5}).data
     assert result["aggregation_field"] == "title.default.keyword"
     assert result["buckets"] == [{"key": 2024, "doc_count": 2}]
     assert sent_body(es)["aggs"]["values"]["terms"] == {"field": "title.default.keyword", "size": 5}
@@ -262,7 +262,7 @@ def test_field_values_fixes_keyword_filters(connect, es, field, mode):
     result = connect("/scanr").call(
         "scanr_field_values",
         {
-            "index": "scanr_publications",
+            "index": "scanr-publications",
             "values_field": field,
             "mode": mode,
             "values_filter": {"term": {"title.default": "climate"}},
@@ -276,7 +276,7 @@ def test_field_values_contains_and_prefix_are_applied_to_buckets(connect, es):
     es.respond(json=SEARCH_RESPONSE)
     result = connect("/scanr").call(
         "scanr_field_values",
-        {"index": "scanr_publications", "values_field": "title.default", "contains": "a.b"},
+        {"index": "scanr-publications", "values_field": "title.default", "contains": "a.b"},
     )
     if result.is_error:
         raise AssertionError(f"Tool failed: {result.text}")
@@ -287,7 +287,7 @@ def test_field_values_supports_numeric_stats(connect, es):
     es.respond(json={"aggregations": {"stats": {"count": 2, "min": 2023, "max": 2024, "avg": 2023.5, "sum": 4047}}})
     result = connect("/scanr").call(
         "scanr_field_values",
-        {"index": "scanr_publications", "values_field": "year", "mode": "stats"},
+        {"index": "scanr-publications", "values_field": "year", "mode": "stats"},
     ).data
     assert result["stats"]["avg"] == 2023.5
     assert sent_body(es)["aggs"]["stats"]["stats"]["field"] == "year"
@@ -302,7 +302,7 @@ def test_large_aggregations_are_truncated_to_the_response_budget(connect, es):
     )
     result = connect("/scanr").call(
         "scanr_index_search",
-        {"index": "scanr_publications", "search_query": {"size": 0, "query": {"match_all": {}}}},
+        {"index": "scanr-publications", "search_query": {"size": 0, "query": {"match_all": {}}}},
     ).data
     assert result["truncated"] is True
     assert len(json.dumps(result, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
@@ -321,21 +321,21 @@ def test_large_field_values_are_truncated_to_the_response_budget(connect, es):
     )
     result = connect("/scanr").call(
         "scanr_field_values",
-        {"index": "scanr_publications", "values_field": "title.default"},
+        {"index": "scanr-publications", "values_field": "title.default"},
     ).data
     assert result["truncated"] is True
     assert len(json.dumps(result, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
 
 
 def test_field_values_rejects_a_field_outside_the_schema(connect, es):
-    result = connect("/scanr").call("scanr_field_values", {"index": "scanr_publications", "values_field": "internal_hash"})
+    result = connect("/scanr").call("scanr_field_values", {"index": "scanr-publications", "values_field": "internal_hash"})
     assert result.is_error
     assert "not available" in result.text
 
 
 def test_elasticsearch_error_is_reported_with_a_hint(connect, es):
     es.respond(400, json={"error": {"type": "parsing_exception", "reason": "bad clause"}})
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": {"query": {"match_all": {}}}})
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": {"query": {"match_all": {}}}})
     assert result.is_error
     assert "parsing_exception" in result.text
     assert "Check the query structure" in result.text
@@ -343,12 +343,12 @@ def test_elasticsearch_error_is_reported_with_a_hint(connect, es):
 
 def test_unknown_field_is_rejected_locally_with_a_suggestion(connect, es):
     query = {"query": {"term": {"titel.default": "x"}}}
-    result = connect("/scanr").call("scanr_index_search", {"index": "scanr_publications", "search_query": query})
+    result = connect("/scanr").call("scanr_index_search", {"index": "scanr-publications", "search_query": query})
     assert result.is_error
     assert "title.default" in result.text
     assert not es.called
 
 
 def test_unknown_index_is_rejected(connect, es):
-    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr_unknown"})
+    result = connect("/scanr").call("scanr_get_schema", {"index": "scanr_publications"})
     assert result.is_error

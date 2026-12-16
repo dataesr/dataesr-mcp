@@ -16,12 +16,12 @@ You normally don't call these tools yourself: an AI assistant connected to the e
 
 | Index | Content |
 | --- | --- |
-| `scanr_publications` | Scientific publications and other research outputs |
-| `scanr_persons` | Researchers and other people in the research ecosystem |
-| `scanr_organizations` | Research organizations and institutions |
-| `scanr_projects` | Research projects: title, description, dates, identifiers |
-| `scanr_participations` | A person's or organization's participation in a project (who took part, in which projects) |
-| `scanr_patents` | Patents and patent-related research outputs |
+| `scanr-publications` | Scientific publications and other research outputs |
+| `scanr-persons` | Researchers and other people in the research ecosystem |
+| `scanr-organizations` | Research organizations and institutions |
+| `scanr-projects` | Research projects: title, description, dates, identifiers |
+| `scanr-participations` | A person's or organization's participation in a project (who took part, in which projects) |
+| `scanr-patents` | Patents and patent-related research outputs |
 
 ### Typical workflow
 
@@ -45,12 +45,12 @@ The workflow and disambiguation rules are sent to the assistant as server instru
 Arguments: `index`, and optionally `schema_filter` (`primary` by default, or `all` / `secondary`), `search` (case-insensitive substring in field names or descriptions), `prefix` (for example `authors.*`), `limit` (100 by default, maximum 500) and `offset` (0 by default). Results are compact and paginated. The schema is cached for one hour (`SCANR_SCHEMA_TTL` seconds); if a refresh fails, the last good copy is served.
 
 ```json
-{ "index": "scanr_publications", "schema_filter": "primary" }
+{ "index": "scanr-publications", "schema_filter": "primary" }
 ```
 
 ```json
 {
-  "index": "scanr_publications",
+  "index": "scanr-publications",
   "description": "Scientific publications and other research outputs.",
   "fields": {
     "title.default": {
@@ -74,7 +74,7 @@ Returns each index's description, primary fields and exact Elasticsearch documen
 Returns the full metadata for one field, including its description, notes, cross-index links and examples when present. Unknown fields include close name suggestions.
 
 ```json
-{ "index": "scanr_publications", "field": "title.default" }
+{ "index": "scanr-publications", "field": "title.default" }
 ```
 
 ### `scanr_resolve`
@@ -82,7 +82,7 @@ Returns the full metadata for one field, including its description, notes, cross
 Returns up to `limit` candidates (ids and labels, 5 by default, 20 at most) for a name. If several come back, the assistant is told to ask you which one is meant.
 
 ```json
-{ "index": "scanr_organizations", "resolve_query": "Université de Lorraine" }
+{ "index": "scanr-organizations", "resolve_query": "Université de Lorraine" }
 ```
 
 ```json
@@ -97,12 +97,12 @@ Returns up to `limit` candidates (ids and labels, 5 by default, 20 at most) for 
 Most frequent values of an aggregatable field (1 to 100, 20 by default). `values_filter` optionally restricts the documents counted.
 
 ```json
-{ "index": "scanr_projects", "values_field": "type", "values_limit": 5 }
+{ "index": "scanr-projects", "values_field": "type", "values_limit": 5 }
 ```
 
 ```json
 {
-  "index": "scanr_projects",
+  "index": "scanr-projects",
   "field": "type",
   "aggregation_field": "type.keyword",
   "buckets": [{ "key": "ANR", "doc_count": 12000 }],
@@ -125,7 +125,7 @@ Publications per year (histogram buckets are ordered by year):
 
 ```json
 {
-  "index": "scanr_publications",
+  "index": "scanr-publications",
   "search_query": {
     "size": 0,
     "query": { "bool": { "filter": [{ "range": { "year": { "gte": 2015 } } }] } },
@@ -148,7 +148,7 @@ Titles matching a text query:
 
 ```json
 {
-  "index": "scanr_publications",
+  "index": "scanr-publications",
   "search_query": {
     "query": { "match": { "title.default": "climate" } },
     "_source": ["id", "title.default", "year"],
